@@ -54,7 +54,7 @@ movement using vi-like bindings (_h_ _j_ _k_ _l_). The other two modes, *hint*
 and *grid* mode are used to effect larger movements across the screen and are
 expected to be used in combination with normal mode to achieve the desired end.
 
-For example, the user might activate warpd in hint mode (_A-M-x_) to pinpoint
+For example, the user might activate warpd in hint mode (_A-M-space_) to pinpoint
 the start of a text region before starting a drag operation (_v_) and
 ultimately using normal mode to complete the selection. If the selection is a
 large body of text, it may be desirable to activate grid (_g_) or hint (_x_)
@@ -77,7 +77,7 @@ the cursor in a continuous fashion. Finally, a numeric multiplier can be supplie
 directional keys as an input prefix in order to move the cursor by a
 proportional increment in the given direction (e.g 10j moves 10 units down). 
 
-## Hint Mode (A-M-x or simply 'x' within normal mode)
+## Hint Mode (A-M-space or simply 'x' within normal mode)
 
 This mode populates the screen with a list of labels and allows the
 user to immediately warp the pointer to a given location by pressing the
@@ -253,7 +253,7 @@ _r_. Once you finally wish to type something, you can do _x fx n_ to focus on
 the UI element, click, and exit.
 
 Conversely, warpd can complement an input heavy workflow with its oneshot
-functionality and dedicated activation keys (E.G _n_, _A-M-l_, _A-M-x_, etc).  
+functionality and dedicated activation keys (E.G _n_, _A-M-l_, _A-M-space_, etc).  
 
 It is important to note that warpd is not intended to replace mouse heavy
 workflows, and will likely always be inferior for rapid precise local
