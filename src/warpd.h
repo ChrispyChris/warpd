@@ -97,8 +97,6 @@ struct input_event *grid_mode();
 struct input_event *normal_mode(struct input_event *start_ev, int oneshot);
 
 void init_hints();
-void init_normal_mode();
-void init_grid_mode();
 
 void config_input_whitelist(const char *names[], size_t n);
 
@@ -106,8 +104,6 @@ const char *input_event_tostr(struct input_event *ev);
 int input_eq(struct input_event *ev, const char *str);
 int input_parse_string(struct input_event *ev, const char *s);
 int config_input_match(struct input_event *ev, const char *str);
-
-size_t hist_hints(struct hint *hints, int w, int h);
 
 int mouse_process_key(struct input_event *ev, const char *up_key,
 		      const char *down_key, const char *left_key,

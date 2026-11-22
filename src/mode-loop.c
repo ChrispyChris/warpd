@@ -37,7 +37,7 @@ int mode_loop(int initial_mode, int oneshot, int record_history)
 			else if ((rc = config_input_match(ev, "oneshot_buttons")) || !ev) {
 				goto exit;
 			}
-			else if (config_input_match(ev, "exit") || !ev) {
+			else if (config_input_match(ev, "exit")) {
 				rc = 0;
 				goto exit;
 			}

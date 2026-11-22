@@ -47,14 +47,12 @@ static void move(screen_t scr, int x, int y, int hide_cursor)
 
 struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 {
-	const int cursz = config_get_int("cursor_size");
 	const int system_cursor = config_get_int("normal_system_cursor");
 	const char *blink_interval = config_get("normal_blink_interval");
 
 	int on_time, off_time;
 	struct input_event *ev;
 	screen_t scr;
-	int sh, sw;
 	int mx, my;
 	int dragging = 0;
 	int show_cursor = !system_cursor;
@@ -66,13 +64,11 @@ struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 
 	const char *keys[] = {
 		"accelerator",
-		"bottom",
 		"buttons",
 		"copy_and_exit",
 		"decelerator",
 		"down",
 		"drag",
-		"end",
 		"exit",
 		"grid",
 		"hint",
@@ -81,22 +77,18 @@ struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 		"hist_forward",
 		"history",
 		"left",
-		"middle",
 		"oneshot_buttons",
 		"print",
 		"right",
 		"screen",
 		"scroll_down",
 		"scroll_up",
-		"start",
-		"top",
 		"up",
 	};
 
 	platform->input_grab_keyboard();
 
 	platform->mouse_get_position(&scr, &mx, &my);
-	platform->screen_get_dimensions(scr, &sw, &sh);
 
 	if (!system_cursor)
 		platform->mouse_hide();
@@ -104,29 +96,29 @@ struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 	mouse_reset();
 	redraw(scr, mx, my, !show_cursor);
 
-	uint64_t time = 0;
-	uint64_t last_blink_update = 0;
+	uint64_t last_blink_update = get_time_us() / 1000;
 	while (1) {
 		config_input_whitelist(keys, sizeof keys / sizeof keys[0]);
 		if (start_ev == NULL) {
 			ev = platform->input_next_event(10);
-			time += 10;
 		} else {
 			ev = start_ev;
 			start_ev = NULL;
 		}
 
+		uint64_t cur_time = get_time_us() / 1000;
+
 		platform->mouse_get_position(&scr, &mx, &my);
 
 		if (!system_cursor && on_time) {
-			if (show_cursor && (time - last_blink_update) >= on_time) {
+			if (show_cursor && (cur_time - last_blink_update) >= (uint64_t)on_time) {
 				show_cursor = 0;
 				redraw(scr, mx, my, !show_cursor);
-				last_blink_update = time;
-			} else if (!show_cursor && (time - last_blink_update) >= off_time) {
+				last_blink_update = cur_time;
+			} else if (!show_cursor && (cur_time - last_blink_update) >= (uint64_t)off_time) {
 				show_cursor = 1;
 				redraw(scr, mx, my, !show_cursor);
-				last_blink_update = time;
+				last_blink_update = cur_time;
 			}
 		}
 
@@ -168,17 +160,7 @@ struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 			goto next;
 		}
 
-		if (config_input_match(ev, "top"))
-			move(scr, mx, cursz / 2, !show_cursor);
-		else if (config_input_match(ev, "bottom"))
-			move(scr, mx, sh - cursz / 2, !show_cursor);
-		else if (config_input_match(ev, "middle"))
-			move(scr, mx, sh / 2, !show_cursor);
-		else if (config_input_match(ev, "start"))
-			move(scr, 1, my, !show_cursor);
-		else if (config_input_match(ev, "end"))
-			move(scr, sw - cursz, my, !show_cursor);
-		else if (config_input_match(ev, "hist_back")) {
+		if (config_input_match(ev, "hist_back")) {
 			hist_add(mx, my);
 			hist_prev();
 			hist_get(&mx, &my);
@@ -214,10 +196,8 @@ struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 			int btn;
 
 			if ((btn = config_input_match(ev, "buttons"))) {
-				if (oneshot) {
-					printf("%d %d\n", mx, my);
-					exit(btn);
-				}
+				if (oneshot)
+					goto exit;
 
 				hist_add(mx, my);
 				histfile_add(mx, my);
@@ -230,13 +210,14 @@ struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 
 				while (1) {
 					struct input_event *ev = platform->input_next_event(timeout);
+					int btn2;
 
 					if (!ev)
 						break;
 
-					if (ev && ev->pressed &&
-						config_input_match(ev, "oneshot_buttons")) {
-						platform->mouse_click(btn);
+					if (ev->pressed &&
+						(btn2 = config_input_match(ev, "oneshot_buttons"))) {
+						platform->mouse_click(btn2);
 					}
 				}
 

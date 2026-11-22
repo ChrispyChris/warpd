@@ -26,24 +26,42 @@ void init_xscreens()
 		      &_u);
 
 	screens = XineramaQueryScreens(dpy, &n);
-	for (int i = 0; i < n; i++) {
+	if (screens) {
+		if (n > MAX_SCREENS)
+			n = MAX_SCREENS;
+
+		for (int i = 0; i < n; i++) {
+			size_t j;
+
+			struct screen *scr = &xscreens[nr_xscreens++];
+
+			scr->y = screens[i].y_org;
+			scr->x = screens[i].x_org;
+
+			scr->w = screens[i].width;
+			scr->h = screens[i].height;
+
+			for (j = 0; j < MAX_BOXES; j++) {
+				scr->boxes[j].win = create_window("#000000");
+				XMapWindow(dpy, scr->boxes[j].win);
+			}
+		}
+
+		XFree(screens);
+	} else {
+		struct screen *scr = &xscreens[nr_xscreens++];
 		size_t j;
 
-		struct screen *scr = &xscreens[nr_xscreens++];
-
-		scr->y = screens[i].y_org;
-		scr->x = screens[i].x_org;
-
-		scr->w = screens[i].width;
-		scr->h = screens[i].height;
+		scr->x = 0;
+		scr->y = 0;
+		scr->w = DisplayWidth(dpy, DefaultScreen(dpy));
+		scr->h = DisplayHeight(dpy, DefaultScreen(dpy));
 
 		for (j = 0; j < MAX_BOXES; j++) {
 			scr->boxes[j].win = create_window("#000000");
 			XMapWindow(dpy, scr->boxes[j].win);
 		}
 	}
-
-	XFree(screens);
 }
 
 void x_screen_list(struct screen *rscreens[MAX_SCREENS], size_t *n)

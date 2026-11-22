@@ -28,9 +28,6 @@ static void reload_config(const char *path)
 
 void daemon_loop(const char *config_path)
 {
-	size_t i;
-
-
 	platform->monitor_file(config_path);
 	reload_config(config_path);
 
@@ -64,9 +61,6 @@ void daemon_loop(const char *config_path)
 			continue;
 		} else if (config_input_match(ev, "hint_oneshot_key")) {
 			full_hint_mode(0);
-			continue;
-		} else if (config_input_match(ev, "history_oneshot_key")) {
-			history_hint_mode();
 			continue;
 		}
 

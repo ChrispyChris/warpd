@@ -62,7 +62,7 @@ mode for a second time to warp the pointer to the desired region's terminal
 point.  
 
 In its simplest form, warpd can be used as a poor man's xdotool (--move/--click).
-Scrolling can be acheived by using _e_ and _y_ in normal mode. For a full list of
+Scrolling can be achieved by using _e_ and _y_ in normal mode. For a full list of
 bindings see _--list-options_.
 
 A description of each mode follows (see also _USAGE_NOTES_):
@@ -73,9 +73,7 @@ This is the default mode (and the endpoint of both grid and normal mode) which
 is designed for short distance pointer manipulation. It is particularly useful
 for manipulating popup menus and selecting text (see _Dragging_). The default
 behaviour is vi-like. Pressing the mapped directional keys (default hjkl) moves
-the cursor in a continuous fashion, but the pointer can also be warped to the edges
-of the screen using the home (_H_), middle (_M_), and last (_L_) mappings.
-Finally, a numeric multiplier can be supplied to the
+the cursor in a continuous fashion. Finally, a numeric multiplier can be supplied to the
 directional keys as an input prefix in order to move the cursor by a
 proportional increment in the given direction (e.g 10j moves 10 units down). 
 
@@ -92,7 +90,7 @@ entered for further manipulation.
 the user is cautioned against this. A balance must be struck between hint size,
 the number of hints, and the size of the screen. Enough space must be left to
 provide contextual awareness, while enough hints must be present to facilitate
-targetting UI elements without the need for too much adjustment. Once this
+targeting UI elements without the need for too much adjustment. Once this
 equilibrium has been achieved, using hint mode become second nature and is (in
 the author's opinion) superior to grid mode for quickly pinpointing elements.
 
@@ -108,9 +106,7 @@ selected targets.
 
 By default grid mode divides the screen into a 2x2 grid. Each time a key
 is pressed the grid shrinks to cover the targeted quadrant. The cursor is placed
-in the middle of the grid.
-
-covers the desired target a mouse button (e.g 'm') can be pressed.
+in the middle of the grid. Once the grid covers the desired target, a mouse button (e.g 'm') can be pressed.
 
 
 E.G

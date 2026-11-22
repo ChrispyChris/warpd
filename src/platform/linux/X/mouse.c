@@ -83,6 +83,21 @@ void x_mouse_get_position(struct screen **_scr, int *_x, int *_y)
 		}
 	}
 
+	if (nr_xscreens > 0) {
+		struct screen *scr = &xscreens[0];
+
+		if (_scr)
+			*_scr = scr;
+
+		if (_x)
+			*_x = x - scr->x;
+
+		if (_y)
+			*_y = y - scr->y;
+
+		return;
+	}
+
 	assert(0);
 }
 

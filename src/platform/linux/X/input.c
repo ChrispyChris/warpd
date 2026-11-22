@@ -49,9 +49,12 @@ static void grab(int device_id)
 		XIDeviceInfo *info = XIQueryDevice(dpy, device_id, &n);
 		fprintf(stderr, "FATAL: Failed to grab keyboard %s: %d\n",
 			info->name, rc);
+		XIFreeDeviceInfo(info);
+		free(mask.mask);
 		exit(-1);
 	}
 
+	free(mask.mask);
 	XSync(dpy, False);
 }
 
@@ -60,7 +63,6 @@ static XEvent *get_next_xev(int timeout)
 {
 	static int xfd = 0;
 	static XEvent ev;
-	char buf[1024];
 
 	if (XPending(dpy)) {
 		XNextEvent(dpy, &ev);
@@ -149,11 +151,13 @@ static int input_xerr(Display *dpy, XErrorEvent *ev)
 static const char *input_tostr(struct input_event *ev)
 {
 	static char s[64];
-	const char *name = x_input_lookup_name(ev->code, ev->mods & PLATFORM_MOD_SHIFT ? 1 : 0);
+	const char *name;
 	int n = 0;
 
 	if (!ev)
 		return "NULL";
+
+	name = x_input_lookup_name(ev->code, ev->mods & PLATFORM_MOD_SHIFT ? 1 : 0);
 
 	if (ev->mods & PLATFORM_MOD_CONTROL) {
 		s[n++] = 'C';
@@ -275,6 +279,7 @@ void x_input_ungrab_keyboard()
 
 		assert(info->enabled);
 		XIUngrabDevice(dpy, grabbed_device_ids[i], CurrentTime);
+		XIFreeDeviceInfo(info);
 	}
 
 	nr_grabbed_device_ids = 0;
@@ -366,7 +371,7 @@ struct input_event *x_input_wait(struct input_event *events, size_t sz)
 {
 	size_t i;
 	static struct input_event ev;
-	struct input_evnet *ret = NULL;
+	struct input_event *ret = NULL;
 
 	for (i = 0; i < sz; i++) {
 		struct input_event *ev = &events[i];

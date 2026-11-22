@@ -22,21 +22,28 @@ uint64_t get_time_us()
 const char *get_data_path(const char *file)
 {
 	static char path[PATH_MAX];
+	const char *home = getenv("HOME");
+	const char *xdg_data = getenv("XDG_DATA_HOME");
 
-	if (getenv("XDG_DATA_DIR")) {
-		sprintf(path, "%s/warpd", getenv("XDG_DATA_DIR"));
+	if (!xdg_data)
+		xdg_data = getenv("XDG_DATA_DIR");
+
+	if (xdg_data) {
+		snprintf(path, sizeof(path), "%s/warpd", xdg_data);
+		mkdir(path, 0700);
+	} else if (home) {
+		snprintf(path, sizeof(path), "%s/.local", home);
+		mkdir(path, 0700);
+		snprintf(path, sizeof(path), "%s/.local/share", home);
+		mkdir(path, 0700);
+		snprintf(path, sizeof(path), "%s/.local/share/warpd", home);
 		mkdir(path, 0700);
 	} else {
-		sprintf(path, "%s/.local", getenv("HOME"));
-		mkdir(path, 0700);
-		strcat(path, "/share");
-		mkdir(path, 0700);
-		strcat(path, "/warpd");
+		snprintf(path, sizeof(path), "/tmp/warpd");
 		mkdir(path, 0700);
 	}
 
-	strcat(path, "/");
-	strcat(path, file);
+	snprintf(path + strlen(path), sizeof(path) - strlen(path), "/%s", file);
 
 	return path;
 }
@@ -44,19 +51,23 @@ const char *get_data_path(const char *file)
 const char *get_config_path(const char *file)
 {
 	static char path[PATH_MAX];
+	const char *home = getenv("HOME");
+	const char *xdg_config = getenv("XDG_CONFIG_HOME");
 
-	if (getenv("XDG_CONFIG_HOME")) {
-		sprintf(path, "%s/warpd", getenv("XDG_CONFIG_HOME"));
+	if (xdg_config) {
+		snprintf(path, sizeof(path), "%s/warpd", xdg_config);
+		mkdir(path, 0700);
+	} else if (home) {
+		snprintf(path, sizeof(path), "%s/.config", home);
+		mkdir(path, 0700);
+		snprintf(path, sizeof(path), "%s/.config/warpd", home);
 		mkdir(path, 0700);
 	} else {
-		sprintf(path, "%s/.config", getenv("HOME"));
-		mkdir(path, 0700);
-		strcat(path, "/warpd");
+		snprintf(path, sizeof(path), "/tmp/warpd");
 		mkdir(path, 0700);
 	}
 
-	strcat(path, "/");
-	strcat(path, file);
+	snprintf(path + strlen(path), sizeof(path) - strlen(path), "/%s", file);
 
 	return path;
 }

@@ -12,8 +12,6 @@
 #define factor 50
 #endif
 
-#define fling_velocity (2000.0 / factor);
-
 /* terminal velocity */
 #define vt ((float)config_get_int("scroll_max_speed") / factor)
 #define v0 ((float)config_get_int("scroll_speed") / factor)
@@ -83,9 +81,4 @@ void scroll_accelerate(int _direction)
 		traveled = 0;
 		v = v0;
 	}
-}
-
-void scroll_impart_impulse()
-{
-	v += fling_velocity;
 }

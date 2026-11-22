@@ -52,6 +52,8 @@ static void update_cursor_position()
 	platform->mouse_get_position(&scr, &ix, &iy);
 	platform->screen_get_dimensions(scr, &sw, &sh);
 
+	cursor_size = (config_get_int("cursor_size") * sh) / 1080;
+
 	cx = (double)ix;
 	cy = (double)iy;
 }
@@ -215,8 +217,6 @@ void init_mouse()
 	inc = 15; // TODO: make this configurable
 
 	/* pixels/ms */
-
-	cursor_size = (config_get_int("cursor_size") * sh) / 1080;
 
 	v0 = (double)config_get_int("speed") / 1000.0;
 	vf = (double)config_get_int("max_speed") / 1000.0;

@@ -19,7 +19,7 @@ static void filter(screen_t scr, const char *s)
 	size_t i;
 
 	nr_matched = 0;
-	for (i = 0; i < nr_hints; i++) {
+	for (i = 0; i < nr_hints && nr_matched < MAX_HINTS; i++) {
 		if (strstr(hints[i].label, s) == hints[i].label)
 			matched[nr_matched++] = hints[i];
 	}
@@ -59,6 +59,8 @@ static size_t generate_fullscreen_hints(screen_t scr, struct hint *hints)
 	const int nr = strlen(chars);
 	const int nc = strlen(chars);
 
+	if (nc == 0)
+		return 0;
 
 	const int colgap = sw / nc - w;
 	const int rowgap = sh / nr - h;
@@ -69,10 +71,8 @@ static size_t generate_fullscreen_hints(screen_t scr, struct hint *hints)
 	int x = x_offset;
 	int y = y_offset;
 
-	get_hint_size(scr, &w, &h);
-
-	for (i = 0; i < nc; i++) {
-		for (j = 0; j < nr; j++) {
+	for (i = 0; i < nc && n < MAX_HINTS; i++) {
+		for (j = 0; j < nr && n < MAX_HINTS; j++) {
 			struct hint *hint = &hints[n++];
 
 			hint->x = x;
@@ -141,7 +141,8 @@ static int hint_selection(screen_t scr, struct hint *_hints, size_t _nr_hints)
 			if (!name || name[1])
 				continue;
 
-			buf[len++] = name[0];
+			if (len < (ssize_t)sizeof(buf) - 1)
+				buf[len++] = name[0];
 		}
 
 		filter(scr, buf);
@@ -211,7 +212,7 @@ static int sift()
 		for (row = 0; row < grid_sz; row++) {
 			size_t idx = (row * grid_sz) + col;
 
-			if (idx < chars_len) {
+			if (n < MAX_HINTS && idx < chars_len) {
 				hints[n].x = x + (hint_sz + gap) * col;
 				hints[n].y = y + (hint_sz + gap) * row;
 
@@ -249,7 +250,7 @@ int hintspec_mode()
 
 	get_hint_size(scr, &w, &h);
 
-	while (scanf("%15s %d %d",
+	while (n < MAX_HINTS && scanf("%15s %d %d",
 		hints[n].label,
 		&hints[n].x,
 		&hints[n].y) == 3) {

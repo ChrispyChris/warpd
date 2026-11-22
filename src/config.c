@@ -32,7 +32,7 @@ static struct {
 	{ "accelerator", "a", "Increase the acceleration of the pointer while held.", OPT_KEY },
 	{ "decelerator", "d", "Decrease the speed of the pointer while held.", OPT_KEY },
 	{ "buttons", "m , .",  "A space separated list of mouse buttons (2 is middle click).", OPT_BUTTON },
-	{ "drag_button", "1", "The mouse buttton used for dragging.", OPT_INT },
+	{ "drag_button", "1", "The mouse button used for dragging.", OPT_INT },
 	{ "oneshot_buttons", "n - /", "Oneshot mouse buttons (deactivate on click).", OPT_BUTTON },
 
 	{ "print", "p", "Print the current mouse coordinates to stdout (useful for scripts).", OPT_KEY },
@@ -46,11 +46,6 @@ static struct {
 	{ "down", "j", "Move the cursor down in normal mode.", OPT_KEY },
 	{ "up", "k", "Move the cursor up in normal mode.", OPT_KEY },
 	{ "right", "l", "Move the cursor right in normal mode.", OPT_KEY },
-	{ "top", "H", "Moves the cursor to the top of the screen in normal mode.", OPT_KEY },
-	{ "middle", "M", "Moves the cursor to the middle of the screen in normal mode.", OPT_KEY },
-	{ "bottom", "L", "Moves the cursor to the bottom of the screen in normal mode.", OPT_KEY },
-	{ "start", "0", "Moves the cursor to the leftmost corner of the screen in normal mode.", OPT_KEY },
-	{ "end", "$", "Moves the cursor to the rightmost corner of the screen in normal mode.", OPT_KEY },
 
 	{ "scroll_down", "e", "Scroll down key.", OPT_KEY },
 	{ "scroll_up", "r", "Scroll up key.", OPT_KEY },
@@ -62,8 +57,8 @@ static struct {
 	{ "speed", "220", "Pointer speed in pixels/second.", OPT_INT },
 	{ "max_speed", "1600", "The maximum pointer speed.", OPT_INT },
 	{ "decelerator_speed", "50", "Pointer speed while decelerator is depressed.", OPT_INT },
-	{ "acceleration", "700", "Pointer acceleration in pixels/second^2.", OPT_INT },
-	{ "accelerator_acceleration", "2900", "Pointer acceleration while the accelerator is depressed.", OPT_INT },
+	{ "acceleration", "0", "Pointer acceleration in pixels/second^2.", OPT_INT },
+	{ "accelerator_acceleration", "2000", "Pointer acceleration while the accelerator is depressed.", OPT_INT },
 	{ "oneshot_timeout", "300", "The length of time in milliseconds to wait for a second click after a oneshot key has been pressed.", OPT_INT },
 	{ "hist_hint_size", "2", "History hint size as a percentage of screen height.", OPT_INT },
 	{ "grid_nr", "2", "The number of rows in the grid.", OPT_INT },
@@ -114,11 +109,11 @@ static struct {
 	{ "scroll_deceleration", "-3400", "Scroll deceleration.", OPT_INT },
 
 	{ "indicator", "none", "Specifies an optional visual indicator to be displayed while normal mode is active, must be one of: topright, topleft, bottomright, bottomleft, none", OPT_STRING },
-	{ "indicator_color", "#00ff00", "The color of the visual indicator color.", OPT_STRING },
+	{ "indicator_color", "#00ff00", "The color of the visual indicator.", OPT_STRING },
 	{ "indicator_size", "12", "The size of the visual indicator in pixels.", OPT_INT },
 
 	{ "normal_system_cursor", "0", "If set to non-zero, use the system cursor instead of warpd's internal one.", OPT_INT },
-	{ "normal_blink_interval", "0", "If set to non-zero, the blink interval of the normal mode cursor in miliseconds. If two values are supplied, the first corresponds to the time the cursor is visible, and the second corresponds to the amount of time it is invisible", OPT_STRING },
+	{ "normal_blink_interval", "0", "If set to non-zero, the blink interval of the normal mode cursor in milliseconds. If two values are supplied, the first corresponds to the time the cursor is visible, and the second corresponds to the amount of time it is invisible", OPT_STRING },
 };
 
 const char *config_get(const char *key)
@@ -150,32 +145,39 @@ enum option_type get_option_type(const char *key)
 	return 0;
 }
 
-static void validate_key_option(const char *s)
+static int validate_key_option(const char *s)
 {
 	struct input_event ev;
 	char *tok;
 	char buf[1024];
 
-	strncpy(buf, s, sizeof buf);
+	snprintf(buf, sizeof buf, "%s", s);
 
 	if (!strcmp(s, "unbind"))
-		return;
+		return 0;
 
 	for (tok = strtok(buf, " "); tok; tok = strtok(NULL, " ")) {
 		if (input_parse_string(&ev, tok)) {
 			fprintf(stderr, "ERROR: %s is not a valid key name\n", tok);
-			return;
+			return -1;
 		}
 	}
+
+	return 0;
 }
 
 static void config_add(const char *key, const char *val)
 {
 	struct config_entry *ent;
-	ent = malloc(sizeof(struct config_entry));
 
-	assert(strlen(key) < sizeof ent->key);
-	assert(strlen(val) < sizeof ent->value);
+	if (strlen(key) >= sizeof ent->key || strlen(val) >= sizeof ent->value) {
+		fprintf(stderr, "ERROR: config key or value exceeds maximum length\n");
+		return;
+	}
+
+	ent = malloc(sizeof(struct config_entry));
+	if (!ent)
+		return;
 
 	strcpy(ent->key, key);
 	strcpy(ent->value, val);
@@ -198,7 +200,10 @@ static void config_add(const char *key, const char *val)
 			break;
 		case OPT_BUTTON:
 		case OPT_KEY:
-			validate_key_option(ent->value);
+			if (validate_key_option(ent->value) < 0) {
+				free(ent);
+				return;
+			}
 
 			break;
 
@@ -247,7 +252,7 @@ void parse_config(const char *path)
 			while (*++delim == ' ');
 
 			len = strlen(delim);
-			while (delim[len-1] == '\n' || delim[len-1] == '\r')
+			while (len > 0 && (delim[len-1] == '\n' || delim[len-1] == '\r'))
 				len--;
 
 			delim[len] = 0;
