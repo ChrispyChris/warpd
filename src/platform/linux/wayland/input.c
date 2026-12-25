@@ -49,12 +49,17 @@ static void update_mods(uint8_t code, uint8_t pressed)
 	}
 }
 
+static uint8_t key_down[256];
+
 static void handle_key(void *data,
 		       struct wl_keyboard *wl_keyboard,
 		       uint32_t serial,
 		       uint32_t time, uint32_t code, uint32_t state)
 {
 	struct input_event *ev = &input_queue[input_queue_sz++];
+
+	if (code < 256)
+		key_down[code] = state ? 1 : 0;
 
 	update_mods(code, state);
 
@@ -114,6 +119,27 @@ static void handle_enter(void *data,
 			 struct wl_surface *surface,
 			 struct wl_array *keys)
 {
+	uint8_t still_down[256] = {0};
+	uint32_t *k;
+	size_t i;
+
+	wl_array_for_each(k, keys) {
+		if (*k < 256)
+			still_down[*k] = 1;
+	}
+
+	for (i = 0; i < 256; i++) {
+		if (key_down[i] && !still_down[i] &&
+		    input_queue_sz < sizeof(input_queue) / sizeof(input_queue[0])) {
+			struct input_event *ev = &input_queue[input_queue_sz++];
+			key_down[i] = 0;
+			update_mods(i, 0);
+			ev->code = i;
+			ev->pressed = 0;
+			ev->mods = x_active_mods;
+		}
+	}
+
 	input_grabbed = 1;
 }
 

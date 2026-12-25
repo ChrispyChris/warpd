@@ -188,16 +188,23 @@ void way_mouse_hide()
 
 void way_scroll(int direction)
 {
+	int was_grabbed = way_input_is_grabbed();
 	//TODO: add horizontal scroll
 	direction = direction == SCROLL_DOWN ? 1 : -1;
 
-	zwlr_virtual_pointer_v1_axis_discrete(wl.ptr, 0, 0,
+	if (was_grabbed)
+		way_input_ungrab_keyboard();
+
+	zwlr_virtual_pointer_v1_axis_source(wl.ptr, WL_POINTER_AXIS_SOURCE_WHEEL);
+	zwlr_virtual_pointer_v1_axis_discrete(wl.ptr, now_ms(), 0,
 					      wl_fixed_from_int(15*direction),
 					      direction);
 
 	zwlr_virtual_pointer_v1_frame(wl.ptr);
+	wl_display_roundtrip(wl.dpy);
 
-	wl_display_flush(wl.dpy);
+	if (was_grabbed)
+		way_input_grab_keyboard();
 }
 
 void way_copy_selection() { UNIMPLEMENTED }
