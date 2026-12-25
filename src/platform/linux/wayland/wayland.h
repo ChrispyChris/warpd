@@ -96,6 +96,7 @@ extern struct wl wl;
 
 /* Surface manipulation */
 struct surface *create_surface(struct screen *scr, int x, int y, int w, int h, int capture_input);
+void surface_set_clickthrough(struct surface *sfc);
 void destroy_surface(struct surface *sfc);
 struct wl_surface *surface_get_wl_surface(struct surface *sfc);
 void surface_show(struct surface *sfc);
@@ -104,6 +105,7 @@ void surface_show(struct surface *sfc);
 void way_run(void (*init)(void));
 void way_input_grab_keyboard();
 void way_input_ungrab_keyboard();
+int way_input_is_grabbed();
 struct input_event *way_input_next_event(int timeout);
 uint8_t way_input_lookup_code(const char *name, int *shifted);
 const char *way_input_lookup_name(uint8_t code, int shifted);

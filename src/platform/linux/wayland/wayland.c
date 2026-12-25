@@ -4,6 +4,7 @@
  * © 2019 Raheman Vaiya (see also: LICENSE).
  */
 #include <limits.h>
+#include <time.h>
 #include "wayland.h"
 
 #define UNIMPLEMENTED { \
@@ -116,12 +117,19 @@ void way_mouse_move(struct screen *scr, int x, int y)
 		case 3: btn = 273;break; \
 	}
 
+static uint32_t now_ms(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (uint32_t)(ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
+}
+
 void way_mouse_down(int btn)
 {
 	assert(btn >= 1 && btn <= (int)(sizeof btn_state / sizeof btn_state[0]));
 	btn_state[btn-1] = 1;
 	normalize_btn(btn);
-	zwlr_virtual_pointer_v1_button(wl.ptr, 0, btn, 1);
+	zwlr_virtual_pointer_v1_button(wl.ptr, now_ms(), btn, 1);
 	zwlr_virtual_pointer_v1_frame(wl.ptr);
 	wl_display_flush(wl.dpy);
 }
@@ -131,20 +139,32 @@ void way_mouse_up(int btn)
 	assert(btn >= 1 && btn <= (int)(sizeof btn_state / sizeof btn_state[0]));
 	btn_state[btn-1] = 0;
 	normalize_btn(btn);
-	zwlr_virtual_pointer_v1_button(wl.ptr, 0, btn, 0);
+	zwlr_virtual_pointer_v1_button(wl.ptr, now_ms(), btn, 0);
 	zwlr_virtual_pointer_v1_frame(wl.ptr);
 	wl_display_flush(wl.dpy);
 }
 
 void way_mouse_click(int btn)
 {
+	uint32_t t = now_ms();
+	int was_grabbed = way_input_is_grabbed();
 	normalize_btn(btn);
 
-	zwlr_virtual_pointer_v1_button(wl.ptr, 0, btn, 1);
-	zwlr_virtual_pointer_v1_button(wl.ptr, 0, btn, 0);
-	zwlr_virtual_pointer_v1_frame(wl.ptr);
+	if (was_grabbed)
+		way_input_ungrab_keyboard();
 
-	wl_display_flush(wl.dpy);
+	zwlr_virtual_pointer_v1_button(wl.ptr, t, btn, 1);
+	zwlr_virtual_pointer_v1_frame(wl.ptr);
+	wl_display_roundtrip(wl.dpy);
+
+	usleep(10000);
+
+	zwlr_virtual_pointer_v1_button(wl.ptr, now_ms(), btn, 0);
+	zwlr_virtual_pointer_v1_frame(wl.ptr);
+	wl_display_roundtrip(wl.dpy);
+
+	if (was_grabbed)
+		way_input_grab_keyboard();
 }
 
 void way_mouse_get_position(struct screen **scr, int *x, int *y)

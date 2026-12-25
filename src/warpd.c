@@ -170,7 +170,8 @@ int oneshot_main(struct platform *_platform)
 		if (drag_flag)
 			platform->mouse_down(config_get_int("drag_button"));
 
-		ret = mode_loop(mode, oneshot_flag, record_flag);
+		if (mode)
+			ret = mode_loop(mode, oneshot_flag, record_flag);
 
 		if (drag_flag)
 			platform->mouse_up(config_get_int("drag_button"));

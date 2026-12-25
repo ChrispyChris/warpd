@@ -126,7 +126,9 @@ void way_screen_draw_box(struct screen *scr, int x, int y, int w, int h, const c
 	cairo_rectangle(scr->cr, x, y, w, h);
 	cairo_fill(scr->cr);
 
-	scr->boxes[scr->nr_boxes++] = create_surface(scr, x, y, w, h, 0);
+	scr->boxes[scr->nr_boxes] = create_surface(scr, x, y, w, h, 0);
+	surface_set_clickthrough(scr->boxes[scr->nr_boxes]);
+	scr->nr_boxes++;
 }
 
 

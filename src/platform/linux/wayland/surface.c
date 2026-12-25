@@ -118,3 +118,11 @@ struct wl_surface *surface_get_wl_surface(struct surface *sfc)
 {
 	return sfc->wl_surface;
 }
+
+void surface_set_clickthrough(struct surface *sfc)
+{
+	struct wl_region *empty = wl_compositor_create_region(wl.compositor);
+	wl_surface_set_input_region(sfc->wl_surface, empty);
+	wl_region_destroy(empty);
+	wl_surface_commit(sfc->wl_surface);
+}
