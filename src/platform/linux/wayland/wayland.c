@@ -100,10 +100,10 @@ void way_mouse_move(struct screen *scr, int x, int y)
 	 * space may have a negative real origin :/.
 	 */
 	zwlr_virtual_pointer_v1_motion_absolute(wl.ptr, 0,
-						wl_fixed_from_int(x+scr->x-minx),
-						wl_fixed_from_int(y+scr->y-miny),
-						wl_fixed_from_int(maxx-minx),
-						wl_fixed_from_int(maxy-miny));
+						x+scr->x-minx,
+						y+scr->y-miny,
+						maxx-minx,
+						maxy-miny);
 	zwlr_virtual_pointer_v1_frame(wl.ptr);
 
 	wl_display_flush(wl.dpy);
@@ -118,18 +118,22 @@ void way_mouse_move(struct screen *scr, int x, int y)
 
 void way_mouse_down(int btn)
 {
-	assert(btn < (int)(sizeof btn_state / sizeof btn_state[0]));
+	assert(btn >= 1 && btn <= (int)(sizeof btn_state / sizeof btn_state[0]));
 	btn_state[btn-1] = 1;
 	normalize_btn(btn);
 	zwlr_virtual_pointer_v1_button(wl.ptr, 0, btn, 1);
+	zwlr_virtual_pointer_v1_frame(wl.ptr);
+	wl_display_flush(wl.dpy);
 }
 
 void way_mouse_up(int btn)
 {
-	assert(btn < (int)(sizeof btn_state / sizeof btn_state[0]));
+	assert(btn >= 1 && btn <= (int)(sizeof btn_state / sizeof btn_state[0]));
 	btn_state[btn-1] = 0;
 	normalize_btn(btn);
 	zwlr_virtual_pointer_v1_button(wl.ptr, 0, btn, 0);
+	zwlr_virtual_pointer_v1_frame(wl.ptr);
+	wl_display_flush(wl.dpy);
 }
 
 void way_mouse_click(int btn)
@@ -192,6 +196,7 @@ void way_monitor_file(const char *path) { UNIMPLEMENTED }
 
 void way_commit()
 {
+	wl_display_flush(wl.dpy);
 }
 
 static void cleanup()

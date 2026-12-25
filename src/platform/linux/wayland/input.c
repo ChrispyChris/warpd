@@ -142,7 +142,7 @@ static struct surface *input_surface = NULL;
  */
 void way_input_grab_keyboard()
 {
-	input_surface = create_surface(&screens[0], -1, -1, 1, 1, 1);
+	input_surface = create_surface(&screens[0], 0, 0, 1, 1, 1);
 
 	wl_display_flush(wl.dpy);
 	input_grabbed = 0;
@@ -153,11 +153,9 @@ void way_input_grab_keyboard()
 void way_input_ungrab_keyboard()
 {
 	destroy_surface(input_surface);
-
-	while (!input_grabbed)
-		wl_display_dispatch(wl.dpy);
-
 	input_surface = NULL;
+	wl_display_flush(wl.dpy);
+	input_grabbed = 0;
 }
 
 

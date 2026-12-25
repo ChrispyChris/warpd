@@ -22,7 +22,7 @@ static int calculate_font_size(cairo_t *cr, int w, int h)
 		cairo_set_font_size(cr, sz);
 		cairo_text_extents(cr, "WW", &extents);
 		sz--;
-	} while (extents.height > h || extents.width > w);
+	} while (sz > 1 && (extents.height > h || extents.width > w));
 
 	return sz;
 }
@@ -57,6 +57,7 @@ void way_hint_draw(struct screen *scr, struct hint *hints, size_t n)
 	cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
 	cairo_set_source_rgba(cr, 0, 0, 0, 0);
 	cairo_paint(cr);
+	cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
 
 	for (i = 0; i < n; i++) {
 		way_hex_to_rgba(bgcolor, &r, &g, &b, &a);
