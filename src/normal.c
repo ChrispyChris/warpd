@@ -6,7 +6,8 @@
 
 #include "warpd.h"
 
-static void redraw(screen_t scr, int x, int y, int hide_cursor)
+static void redraw(screen_t scr, int x, int y, int hide_cursor,
+		   int dragging, screen_t drag_scr, int drag_x, int drag_y)
 {
 	int sw, sh;
 
@@ -26,6 +27,11 @@ static void redraw(screen_t scr, int x, int y, int hide_cursor)
 				cursz, cursz,
 				curcol);
 
+	if (dragging && drag_scr == scr)
+		platform->screen_draw_box(scr, drag_x+1, drag_y-cursz/2,
+				cursz, cursz,
+				indicator_color);
+
 
 	if (!strcmp(indicator, "bottomleft"))
 		platform->screen_draw_box(scr, gap, sh-indicator_size-gap, indicator_size, indicator_size, indicator_color);
@@ -39,10 +45,11 @@ static void redraw(screen_t scr, int x, int y, int hide_cursor)
 	platform->commit();
 }
 
-static void move(screen_t scr, int x, int y, int hide_cursor)
+static void move(screen_t scr, int x, int y, int hide_cursor,
+		 int dragging, screen_t drag_scr, int drag_x, int drag_y)
 {
 	platform->mouse_move(scr, x, y);
-	redraw(scr, x, y, hide_cursor);
+	redraw(scr, x, y, hide_cursor, dragging, drag_scr, drag_x, drag_y);
 }
 
 struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
@@ -53,7 +60,9 @@ struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 	int on_time, off_time;
 	struct input_event *ev;
 	screen_t scr;
+	screen_t drag_scr = NULL;
 	int mx, my;
+	int drag_x = 0, drag_y = 0;
 	int dragging = 0;
 	int show_cursor = !system_cursor;
 
@@ -94,7 +103,7 @@ struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 		platform->mouse_hide();
 
 	mouse_reset();
-	redraw(scr, mx, my, !show_cursor);
+	redraw(scr, mx, my, !show_cursor, dragging, drag_scr, drag_x, drag_y);
 
 	uint64_t last_blink_update = get_time_us() / 1000;
 	while (1) {
@@ -113,25 +122,25 @@ struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 		if (!system_cursor && on_time) {
 			if (show_cursor && (cur_time - last_blink_update) >= (uint64_t)on_time) {
 				show_cursor = 0;
-				redraw(scr, mx, my, !show_cursor);
+				redraw(scr, mx, my, !show_cursor, dragging, drag_scr, drag_x, drag_y);
 				last_blink_update = cur_time;
 			} else if (!show_cursor && (cur_time - last_blink_update) >= (uint64_t)off_time) {
 				show_cursor = 1;
-				redraw(scr, mx, my, !show_cursor);
+				redraw(scr, mx, my, !show_cursor, dragging, drag_scr, drag_x, drag_y);
 				last_blink_update = cur_time;
 			}
 		}
 
 		scroll_tick();
 		if (mouse_process_key(ev, "up", "down", "left", "right")) {
-			redraw(scr, mx, my, !show_cursor);
+			redraw(scr, mx, my, !show_cursor, dragging, drag_scr, drag_x, drag_y);
 			continue;
 		}
 
 		if (!ev)  {
 			continue;
 		} else if (config_input_match(ev, "scroll_down")) {
-			redraw(scr, mx, my, 1);
+			redraw(scr, mx, my, 1, dragging, drag_scr, drag_x, drag_y);
 
 			if (ev->pressed) {
 				scroll_stop();
@@ -139,7 +148,7 @@ struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 			} else
 				scroll_decelerate();
 		} else if (config_input_match(ev, "scroll_up")) {
-			redraw(scr, mx, my, 1);
+			redraw(scr, mx, my, 1, dragging, drag_scr, drag_x, drag_y);
 
 			if (ev->pressed) {
 				scroll_stop();
@@ -165,18 +174,23 @@ struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 			hist_prev();
 			hist_get(&mx, &my);
 
-			move(scr, mx, my, !show_cursor);
+			move(scr, mx, my, !show_cursor, dragging, drag_scr, drag_x, drag_y);
 		} else if (config_input_match(ev, "hist_forward")) {
 			hist_next();
 			hist_get(&mx, &my);
 
-			move(scr, mx, my, !show_cursor);
+			move(scr, mx, my, !show_cursor, dragging, drag_scr, drag_x, drag_y);
 		} else if (config_input_match(ev, "drag")) {
 			dragging = !dragging;
-			if (dragging)
+			if (dragging) {
+				drag_scr = scr;
+				drag_x = mx;
+				drag_y = my;
 				platform->mouse_down(config_get_int("drag_button"));
-			else
+			} else {
 				platform->mouse_up(config_get_int("drag_button"));
+			}
+			redraw(scr, mx, my, !show_cursor, dragging, drag_scr, drag_x, drag_y);
 		} else if (config_input_match(ev, "copy_and_exit")) {
 			platform->mouse_up(config_get_int("drag_button"));
 			platform->copy_selection();

@@ -14,6 +14,12 @@
 
 static uint8_t btn_state[3] = {0};
 
+static int drag_active = 0;
+static int drag_btn = 0;
+static struct screen *drag_start_scr = NULL;
+static int drag_start_x = 0;
+static int drag_start_y = 0;
+
 static struct {
 	const char *name;
 	const char *xname;
@@ -69,7 +75,14 @@ const char *way_input_lookup_name(uint8_t code, int shifted)
 	return name;
 }
 
-void way_mouse_move(struct screen *scr, int x, int y)
+static uint32_t now_ms(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (uint32_t)(ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
+}
+
+static void get_virtual_bounds(int *out_minx, int *out_miny, int *out_w, int *out_h)
 {
 	size_t i;
 	int maxx = INT_MIN;
@@ -77,36 +90,49 @@ void way_mouse_move(struct screen *scr, int x, int y)
 	int minx = INT_MAX;
 	int miny = INT_MAX;
 
-	ptr.x = x;
-	ptr.y = y;
-	ptr.scr = scr;
-
 	for (i = 0; i < nr_screens; i++) {
-		int x = screens[i].x + screens[i].w;
-		int y = screens[i].y + screens[i].h;
+		int sx = screens[i].x + screens[i].w;
+		int sy = screens[i].y + screens[i].h;
 
 		if (screens[i].y < miny)
 			miny = screens[i].y;
 		if (screens[i].x < minx)
 			minx = screens[i].x;
 
-		if (y > maxy)
-			maxy = y;
-		if (x > maxx)
-			maxx = x;
+		if (sy > maxy)
+			maxy = sy;
+		if (sx > maxx)
+			maxx = sx;
 	}
 
+	*out_minx = minx;
+	*out_miny = miny;
+	*out_w = maxx - minx;
+	*out_h = maxy - miny;
+}
+
+static void send_motion_global(int gx, int gy, int extent_w, int extent_h)
+{
+	zwlr_virtual_pointer_v1_motion_absolute(wl.ptr, now_ms(),
+						gx, gy, extent_w, extent_h);
+	zwlr_virtual_pointer_v1_frame(wl.ptr);
+}
+
+void way_mouse_move(struct screen *scr, int x, int y)
+{
+	int minx, miny, extent_w, extent_h;
+
+	ptr.x = x;
+	ptr.y = y;
+	ptr.scr = scr;
+
+	get_virtual_bounds(&minx, &miny, &extent_w, &extent_h);
+
 	/*
-	 * Virtual pointer space always beings at 0,0, while global compositor
+	 * Virtual pointer space always begins at 0,0, while global compositor
 	 * space may have a negative real origin :/.
 	 */
-	zwlr_virtual_pointer_v1_motion_absolute(wl.ptr, 0,
-						x+scr->x-minx,
-						y+scr->y-miny,
-						maxx-minx,
-						maxy-miny);
-	zwlr_virtual_pointer_v1_frame(wl.ptr);
-
+	send_motion_global(x + scr->x - minx, y + scr->y - miny, extent_w, extent_h);
 	wl_display_flush(wl.dpy);
 }
 
@@ -117,31 +143,91 @@ void way_mouse_move(struct screen *scr, int x, int y)
 		case 3: btn = 273;break; \
 	}
 
-static uint32_t now_ms(void)
-{
-	struct timespec ts;
-	clock_gettime(CLOCK_MONOTONIC, &ts);
-	return (uint32_t)(ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
-}
-
+/*
+ * On Wayland/Hyprland, an exclusive keyboard-grab layer surface steals pointer
+ * focus from underlying windows, which cancels any held mouse button as soon as
+ * keyboard grab is restored. Defer the actual button-down/motion/button-up
+ * sequence until way_mouse_up so the entire drag executes uninterrupted while
+ * the keyboard surface is ungrabbed.
+ */
 void way_mouse_down(int btn)
 {
 	assert(btn >= 1 && btn <= (int)(sizeof btn_state / sizeof btn_state[0]));
-	btn_state[btn-1] = 1;
-	normalize_btn(btn);
-	zwlr_virtual_pointer_v1_button(wl.ptr, now_ms(), btn, 1);
-	zwlr_virtual_pointer_v1_frame(wl.ptr);
-	wl_display_flush(wl.dpy);
+	drag_active = 1;
+	drag_btn = btn;
+	drag_start_scr = ptr.scr;
+	drag_start_x = ptr.x;
+	drag_start_y = ptr.y;
 }
 
 void way_mouse_up(int btn)
 {
+	int was_grabbed;
+	int minx, miny, extent_w, extent_h;
+	int gx1, gy1, gx2, gy2;
+	int dx, dy, dist, steps, s;
+	struct screen *end_scr;
+	int end_x, end_y;
+
 	assert(btn >= 1 && btn <= (int)(sizeof btn_state / sizeof btn_state[0]));
-	btn_state[btn-1] = 0;
+	if (!drag_active || drag_btn != btn || !drag_start_scr || !ptr.scr)
+		return;
+
+	drag_active = 0;
+	end_scr = ptr.scr;
+	end_x = ptr.x;
+	end_y = ptr.y;
+
+	get_virtual_bounds(&minx, &miny, &extent_w, &extent_h);
+	gx1 = drag_start_x + drag_start_scr->x - minx;
+	gy1 = drag_start_y + drag_start_scr->y - miny;
+	gx2 = end_x + end_scr->x - minx;
+	gy2 = end_y + end_scr->y - miny;
+
 	normalize_btn(btn);
+	was_grabbed = way_input_is_grabbed();
+	if (was_grabbed)
+		way_input_ungrab_keyboard();
+
+	send_motion_global(gx1, gy1, extent_w, extent_h);
+	wl_display_roundtrip(wl.dpy);
+	usleep(10000);
+
+	zwlr_virtual_pointer_v1_button(wl.ptr, now_ms(), btn, 1);
+	zwlr_virtual_pointer_v1_frame(wl.ptr);
+	wl_display_roundtrip(wl.dpy);
+	usleep(10000);
+
+	dx = gx2 - gx1;
+	dy = gy2 - gy1;
+	dist = abs(dx) > abs(dy) ? abs(dx) : abs(dy);
+	if (dist > 0) {
+		steps = dist / 8;
+		if (steps < 8)
+			steps = 8;
+		if (steps > 40)
+			steps = 40;
+
+		for (s = 1; s <= steps; s++) {
+			int cur_x = gx1 + (dx * s) / steps;
+			int cur_y = gy1 + (dy * s) / steps;
+			send_motion_global(cur_x, cur_y, extent_w, extent_h);
+			wl_display_roundtrip(wl.dpy);
+			usleep(4000);
+		}
+		usleep(10000);
+	}
+
 	zwlr_virtual_pointer_v1_button(wl.ptr, now_ms(), btn, 0);
 	zwlr_virtual_pointer_v1_frame(wl.ptr);
-	wl_display_flush(wl.dpy);
+	wl_display_roundtrip(wl.dpy);
+
+	ptr.scr = end_scr;
+	ptr.x = end_x;
+	ptr.y = end_y;
+
+	if (was_grabbed)
+		way_input_grab_keyboard();
 }
 
 void way_mouse_click(int btn)
