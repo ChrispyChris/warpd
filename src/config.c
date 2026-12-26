@@ -31,7 +31,7 @@ static struct {
 	{ "copy_and_exit", "c", "Send the copy key and exit (useful in combination with v).", OPT_KEY },
 	{ "accelerator", "a", "Increase the acceleration of the pointer while held.", OPT_KEY },
 	{ "decelerator", "d", "Decrease the speed of the pointer while held.", OPT_KEY },
-	{ "buttons", "m , .",  "A space separated list of mouse buttons (2 is middle click).", OPT_BUTTON },
+	{ "buttons", "m unbind .",  "A space separated list of mouse buttons (2 is middle click).", OPT_BUTTON },
 	{ "drag_button", "1", "The mouse button used for dragging.", OPT_INT },
 	{ "oneshot_buttons", "n - /", "Oneshot mouse buttons (deactivate on click).", OPT_BUTTON },
 
@@ -157,6 +157,9 @@ static int validate_key_option(const char *s)
 		return 0;
 
 	for (tok = strtok(buf, " "); tok; tok = strtok(NULL, " ")) {
+		if (!strcmp(tok, "unbind"))
+			continue;
+
 		if (input_parse_string(&ev, tok)) {
 			fprintf(stderr, "ERROR: %s is not a valid key name\n", tok);
 			return -1;
@@ -274,7 +277,7 @@ static int keyidx(const char *key_list, struct input_event *ev, int *exact)
 
 	for (tok = strtok(buf, " "); tok; tok = strtok(NULL, " ")) {
 		int ret;
-		if ((ret = input_eq(ev, tok))) {
+		if (strcmp(tok, "unbind") && (ret = input_eq(ev, tok))) {
 			*exact = ret == 2;
 			return idx;
 		}

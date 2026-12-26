@@ -215,9 +215,25 @@ struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 
 				hist_add(mx, my);
 				histfile_add(mx, my);
+				if (btn == 3) {
+					platform->mouse_show();
+					platform->screen_clear(scr);
+					platform->input_ungrab_keyboard();
+					platform->commit();
+					platform->mouse_click(btn);
+					return NULL;
+				}
 				platform->mouse_click(btn);
 			} else if ((btn = config_input_match(ev, "oneshot_buttons"))) {
 				hist_add(mx, my);
+				if (btn == 3) {
+					platform->mouse_show();
+					platform->screen_clear(scr);
+					platform->input_ungrab_keyboard();
+					platform->commit();
+					platform->mouse_click(btn);
+					return NULL;
+				}
 				platform->mouse_click(btn);
 
 				const int timeout = config_get_int("oneshot_timeout");
