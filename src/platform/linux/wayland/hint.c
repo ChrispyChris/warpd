@@ -7,37 +7,49 @@
 
 static char bgcolor[16];
 static char fgcolor[16];
+static uint8_t bg_r, bg_g, bg_b, bg_a;
+static uint8_t fg_r, fg_g, fg_b, fg_a;
 static const char *font_family;
+
+static int cached_w = -1;
+static int cached_h = -1;
+static int cached_ptsz = -1;
+static const char *cached_font = NULL;
 
 static int calculate_font_size(cairo_t *cr, int w, int h)
 {
 	cairo_text_extents_t extents;
-	size_t sz = 100;
 
-	cairo_select_font_face (cr,
-				font_family,
-				CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
+	if (cached_w == w && cached_h == h && cached_font == font_family && cached_ptsz > 0)
+		return cached_ptsz;
 
-	do {
-		cairo_set_font_size(cr, sz);
+	int lo = 1;
+	int hi = 100;
+	int best = 1;
+
+	while (lo <= hi) {
+		int mid = (lo + hi) / 2;
+		cairo_set_font_size(cr, mid);
 		cairo_text_extents(cr, "WW", &extents);
-		sz--;
-	} while (sz > 1 && (extents.height > h || extents.width > w));
+		if (extents.height <= h && extents.width <= w) {
+			best = mid;
+			lo = mid + 1;
+		} else {
+			hi = mid - 1;
+		}
+	}
 
-	return sz;
+	cached_w = w;
+	cached_h = h;
+	cached_font = font_family;
+	cached_ptsz = best;
+
+	return best;
 }
 
 static void cairo_draw_text(cairo_t *cr, const char *s, int x, int y, int w, int h)
 {
-	int ptsz = calculate_font_size(cr, w, h);
-
-	cairo_select_font_face (cr,
-				font_family,
-				CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
-
 	cairo_text_extents_t extents;
-	cairo_set_font_size(cr, ptsz);
-
 	cairo_text_extents(cr, s, &extents);
 
 	cairo_move_to(cr, x + (w-extents.width)/2, y-extents.y_bearing + (h-extents.height)/2);
@@ -47,7 +59,7 @@ static void cairo_draw_text(cairo_t *cr, const char *s, int x, int y, int w, int
 void way_hint_draw(struct screen *scr, struct hint *hints, size_t n)
 {
 	size_t i;
-	uint8_t r,g,b,a;
+	int cur_w = -1, cur_h = -1;
 
 	cairo_t *cr = scr->cr;
 
@@ -59,17 +71,24 @@ void way_hint_draw(struct screen *scr, struct hint *hints, size_t n)
 	cairo_paint(cr);
 	cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
 
-	for (i = 0; i < n; i++) {
-		way_hex_to_rgba(bgcolor, &r, &g, &b, &a);
-		cairo_set_source_rgba(cr, r / 255.0, g / 255.0, b / 255.0,
-				      a / 255.0);
-		cairo_rectangle(cr, hints[i].x, hints[i].y, hints[i].w,
-				hints[i].h);
-		cairo_fill(cr);
+	cairo_set_source_rgba(cr, bg_r / 255.0, bg_g / 255.0, bg_b / 255.0,
+			      bg_a / 255.0);
+	for (i = 0; i < n; i++)
+		cairo_rectangle(cr, hints[i].x, hints[i].y, hints[i].w, hints[i].h);
+	cairo_fill(cr);
 
-		way_hex_to_rgba(fgcolor, &r, &g, &b, &a);
-		cairo_set_source_rgba(cr, r / 255.0, g / 255.0, b / 255.0,
-				      a / 255.0);
+	cairo_select_font_face(cr,
+			       font_family,
+			       CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
+	cairo_set_source_rgba(cr, fg_r / 255.0, fg_g / 255.0, fg_b / 255.0,
+			      fg_a / 255.0);
+
+	for (i = 0; i < n; i++) {
+		if (hints[i].w != cur_w || hints[i].h != cur_h) {
+			cur_w = hints[i].w;
+			cur_h = hints[i].h;
+			cairo_set_font_size(cr, calculate_font_size(cr, cur_w, cur_h));
+		}
 
 		cairo_draw_text(cr, hints[i].label, hints[i].x, hints[i].y,
 				hints[i].w, hints[i].h);
@@ -83,8 +102,11 @@ void way_init_hint(const char *bg, const char *fg, int border_radius, const char
 {
 	strncpy(bgcolor, bg, sizeof bgcolor);
 	strncpy(fgcolor, fg, sizeof fgcolor);
+	way_hex_to_rgba(bgcolor, &bg_r, &bg_g, &bg_b, &bg_a);
+	way_hex_to_rgba(fgcolor, &fg_r, &fg_g, &fg_b, &fg_a);
 
 	//TODO: handle border radius
 
 	font_family = font;
+	cached_ptsz = -1;
 }
