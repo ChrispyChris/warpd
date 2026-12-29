@@ -3,12 +3,18 @@
  *
  * © 2019 Raheman Vaiya (see also: LICENSE).
  */
+#include <errno.h>
 #include "wayland.h"
 
 static struct input_event input_queue[32];
 static size_t input_queue_sz;
 
 static uint8_t x_active_mods = 0;
+
+static xkb_mod_index_t mod_ctrl = XKB_MOD_INVALID;
+static xkb_mod_index_t mod_shift = XKB_MOD_INVALID;
+static xkb_mod_index_t mod_alt = XKB_MOD_INVALID;
+static xkb_mod_index_t mod_logo = XKB_MOD_INVALID;
 
 static void noop() {}
 struct keymap_entry keymap[256] = {0};
@@ -56,14 +62,19 @@ static void handle_key(void *data,
 		       uint32_t serial,
 		       uint32_t time, uint32_t code, uint32_t state)
 {
-	struct input_event *ev = &input_queue[input_queue_sz++];
+	struct input_event *ev;
 
-	if (code < 256)
-		key_down[code] = state ? 1 : 0;
+	if (code >= 256)
+		return;
 
+	key_down[code] = state ? 1 : 0;
 	update_mods(code, state);
 
-	ev->code = code;
+	if (input_queue_sz >= sizeof(input_queue) / sizeof(input_queue[0]))
+		return;
+
+	ev = &input_queue[input_queue_sz++];
+	ev->code = (uint8_t)code;
 	ev->pressed = state;
 	ev->mods = x_active_mods;
 }
@@ -81,14 +92,21 @@ static void handle_keymap(void *data,
 	assert(format == WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1);
 
 	buf = mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
-	assert(buf);
+	assert(buf != MAP_FAILED);
 
 	ctx = xkb_context_new(0);
 	assert(ctx);
 
 	xkbmap = xkb_keymap_new_from_string(ctx, buf, XKB_KEYMAP_FORMAT_TEXT_V1, 0);
+	munmap(buf, size);
+	close(fd);
 
 	assert(xkbmap);
+	mod_ctrl = xkb_keymap_mod_get_index(xkbmap, XKB_MOD_NAME_CTRL);
+	mod_shift = xkb_keymap_mod_get_index(xkbmap, XKB_MOD_NAME_SHIFT);
+	mod_alt = xkb_keymap_mod_get_index(xkbmap, XKB_MOD_NAME_ALT);
+	mod_logo = xkb_keymap_mod_get_index(xkbmap, XKB_MOD_NAME_LOGO);
+
 	xkbstate = xkb_state_new(xkbmap);
 	assert(xkbstate);
 
@@ -152,12 +170,33 @@ static void handle_leave(void *data,
 }
 
 
+static void handle_modifiers(void *data,
+			     struct wl_keyboard *wl_keyboard,
+			     uint32_t serial,
+			     uint32_t mods_depressed,
+			     uint32_t mods_latched,
+			     uint32_t mods_locked,
+			     uint32_t group)
+{
+	uint32_t active = mods_depressed | mods_latched;
+	x_active_mods = 0;
+
+	if (mod_ctrl != XKB_MOD_INVALID && (active & (1u << mod_ctrl)))
+		x_active_mods |= PLATFORM_MOD_CONTROL;
+	if (mod_shift != XKB_MOD_INVALID && (active & (1u << mod_shift)))
+		x_active_mods |= PLATFORM_MOD_SHIFT;
+	if (mod_alt != XKB_MOD_INVALID && (active & (1u << mod_alt)))
+		x_active_mods |= PLATFORM_MOD_ALT;
+	if (mod_logo != XKB_MOD_INVALID && (active & (1u << mod_logo)))
+		x_active_mods |= PLATFORM_MOD_META;
+}
+
 static struct wl_keyboard_listener wl_keyboard_listener = {
 	.key = handle_key,
 	.keymap = handle_keymap,
 	.enter = handle_enter,
 	.leave = handle_leave,
-	.modifiers = noop,
+	.modifiers = handle_modifiers,
 	.repeat_info = noop,
 };
 
@@ -173,8 +212,14 @@ void way_input_grab_keyboard()
 
 	wl_display_flush(wl.dpy);
 	input_grabbed = 0;
-	while (!input_grabbed)
-		wl_display_dispatch(wl.dpy);
+	while (!input_grabbed) {
+		if (wl_display_dispatch(wl.dpy) < 0) {
+			fprintf(stderr, "wayland: display dispatch error while grabbing keyboard\n");
+			destroy_surface(input_surface);
+			input_surface = NULL;
+			exit(1);
+		}
+	}
 }
 
 void way_input_ungrab_keyboard()
@@ -200,8 +245,26 @@ struct input_event *way_input_next_event(int timeout)
 	};
 
 	while (1) {
-		wl_display_flush(wl.dpy);
-		wl_display_dispatch_pending(wl.dpy);
+		int prc;
+
+		if (wl_display_flush(wl.dpy) < 0 && errno != EAGAIN) {
+			fprintf(stderr, "wayland: display flush error\n");
+			if (input_surface) {
+				destroy_surface(input_surface);
+				input_surface = NULL;
+			}
+			exit(1);
+		}
+
+		if (wl_display_dispatch_pending(wl.dpy) < 0) {
+			fprintf(stderr, "wayland: display dispatch_pending error\n");
+			if (input_surface) {
+				destroy_surface(input_surface);
+				input_surface = NULL;
+			}
+			exit(1);
+		}
+
 		if (input_queue_sz) {
 			input_queue_sz--;
 			ev = input_queue[0];
@@ -210,10 +273,28 @@ struct input_event *way_input_next_event(int timeout)
 			return &ev;
 		}
 
-		if (!poll(pfds, sizeof pfds / sizeof pfds[0], timeout ? timeout : -1))
+		prc = poll(pfds, sizeof pfds / sizeof pfds[0], timeout ? timeout : -1);
+		if (prc == 0)
 			return NULL;
+		if (prc < 0) {
+			if (errno == EINTR)
+				continue;
+			fprintf(stderr, "wayland: poll error: %s\n", strerror(errno));
+			if (input_surface) {
+				destroy_surface(input_surface);
+				input_surface = NULL;
+			}
+			exit(1);
+		}
 
-		wl_display_dispatch(wl.dpy);
+		if (wl_display_dispatch(wl.dpy) < 0) {
+			fprintf(stderr, "wayland: display dispatch error\n");
+			if (input_surface) {
+				destroy_surface(input_surface);
+				input_surface = NULL;
+			}
+			exit(1);
+		}
 	}
 }
 

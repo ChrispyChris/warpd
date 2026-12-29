@@ -100,6 +100,9 @@ static int hint_selection(screen_t scr, struct hint *_hints, size_t _nr_hints)
 	hints = _hints;
 	nr_hints = _nr_hints;
 
+	if (nr_hints == 0)
+		return 0;
+
 	filter(scr, "");
 
 	int rc = 0;
@@ -122,7 +125,7 @@ static int hint_selection(screen_t scr, struct hint *_hints, size_t _nr_hints)
 
 		ev = platform->input_next_event(0);
 
-		if (!ev->pressed)
+		if (!ev || !ev->pressed)
 			continue;
 
 		len = strlen(buf);
