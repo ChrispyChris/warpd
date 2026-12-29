@@ -18,7 +18,7 @@
 #define da0 ((float)config_get_int("scroll_deceleration") / factor) /* deceleration */
 #define a0 ((float)config_get_int("scroll_acceleration") / factor)
 
-static long last_tick = 0;
+static uint64_t last_tick = 0;
 
 /* in scroll units per second. */
 static float v = 0;
@@ -32,10 +32,23 @@ static long traveled = 0; /* scroll units emitted. */
 void scroll_tick()
 {
 	int i;
+	long steps;
+	uint64_t now = get_time_us() / 1000;
 	/* Non zero to provide the illusion of continuous scrolling */
 
-	const float t = (float)(get_time_us()/1000 - last_tick); // time elapsed since last tick in ms
-	last_tick = get_time_us()/1000;
+	if (last_tick == 0 || (v == 0 && a == 0)) {
+		last_tick = now;
+		return;
+	}
+
+	float t = (float)(now - last_tick); // time elapsed since last tick in ms
+	last_tick = now;
+
+	/* Clamp dt to avoid runaway scroll bursts after slow frames or grabs */
+	if (t < 0)
+		t = 0;
+	else if (t > 50)
+		t = 50;
 
 	/* distance traveled since the last tick */
 	d += v * (t / 1000) + .5 * a * (t / 1000) * (t / 1000);
@@ -43,8 +56,10 @@ void scroll_tick()
 
 	if (v < 0) {
 		v = 0;
+		a = 0;
 		d = 0;
 		traveled = 0;
+		return;
 	}
 
 	if (v >= vt) {
@@ -52,10 +67,16 @@ void scroll_tick()
 		a = 0;
 	}
 
-	for (i = 0; i < (long)d - traveled; i++)
+	steps = (long)d - traveled;
+	if (steps > 1)
+		steps = 1;
+
+	for (i = 0; i < steps; i++)
 		platform->scroll(direction);
 
 	traveled = (long)d;
+	if (steps > 0)
+		last_tick = get_time_us() / 1000;
 }
 
 void scroll_stop()
@@ -64,6 +85,7 @@ void scroll_stop()
 	a = 0;
 	traveled = 0;
 	d = 0;
+	last_tick = get_time_us() / 1000;
 }
 
 void scroll_decelerate()
@@ -80,5 +102,6 @@ void scroll_accelerate(int _direction)
 		d = 0;
 		traveled = 0;
 		v = v0;
+		last_tick = get_time_us() / 1000;
 	}
 }

@@ -213,13 +213,40 @@ void way_input_grab_keyboard()
 	wl_display_flush(wl.dpy);
 	input_grabbed = 0;
 	while (!input_grabbed) {
-		if (wl_display_dispatch(wl.dpy) < 0) {
-			fprintf(stderr, "wayland: display dispatch error while grabbing keyboard\n");
-			destroy_surface(input_surface);
-			input_surface = NULL;
-			exit(1);
+		struct pollfd pfd = { .fd = wl_display_get_fd(wl.dpy), .events = POLLIN };
+		int prc;
+
+		while (wl_display_prepare_read(wl.dpy) != 0) {
+			if (wl_display_dispatch_pending(wl.dpy) < 0)
+				goto grab_err;
 		}
+		if (input_grabbed) {
+			wl_display_cancel_read(wl.dpy);
+			break;
+		}
+		if (wl_display_flush(wl.dpy) < 0 && errno != EAGAIN) {
+			wl_display_cancel_read(wl.dpy);
+			goto grab_err;
+		}
+
+		prc = poll(&pfd, 1, 1000);
+		if (prc <= 0) {
+			wl_display_cancel_read(wl.dpy);
+			if (prc < 0 && errno == EINTR)
+				continue;
+			goto grab_err;
+		}
+		if (wl_display_read_events(wl.dpy) < 0 ||
+		    wl_display_dispatch_pending(wl.dpy) < 0)
+			goto grab_err;
 	}
+	return;
+
+grab_err:
+	fprintf(stderr, "wayland: failed to acquire keyboard grab\n");
+	destroy_surface(input_surface);
+	input_surface = NULL;
+	exit(1);
 }
 
 void way_input_ungrab_keyboard()

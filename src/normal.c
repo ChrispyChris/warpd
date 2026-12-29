@@ -103,6 +103,7 @@ struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 		platform->mouse_hide();
 
 	mouse_reset();
+	scroll_stop();
 	redraw(scr, mx, my, !show_cursor, dragging, drag_scr, drag_x, drag_y);
 
 	uint64_t last_blink_update = get_time_us() / 1000;
@@ -216,6 +217,7 @@ struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 				hist_add(mx, my);
 				histfile_add(mx, my);
 				if (btn == 3) {
+					scroll_stop();
 					platform->mouse_show();
 					platform->screen_clear(scr);
 					platform->input_ungrab_keyboard();
@@ -227,6 +229,7 @@ struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 			} else if ((btn = config_input_match(ev, "oneshot_buttons"))) {
 				hist_add(mx, my);
 				if (btn == 3) {
+					scroll_stop();
 					platform->mouse_show();
 					platform->screen_clear(scr);
 					platform->input_ungrab_keyboard();
@@ -261,6 +264,7 @@ struct input_event *normal_mode(struct input_event *start_ev, int oneshot)
 	}
 
 exit:
+	scroll_stop();
 	platform->mouse_show();
 	platform->screen_clear(scr);
 
